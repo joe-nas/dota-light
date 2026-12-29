@@ -2,41 +2,26 @@ use esp_idf_svc::{
     eventloop::EspSystemEventLoop,
     hal::modem::Modem,
     nvs::EspDefaultNvsPartition,
-    wifi::{
-        AuthMethod,
-        BlockingWifi,
-        ClientConfiguration,
-        Configuration,
-        EspWifi,
-    },
+    wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi},
 };
 
 use std::error::Error;
 
 const SSID: &str = "Wokwi-GUEST";
 
-pub fn connect(
-    modem: Modem<'static>,
-) -> Result<BlockingWifi<EspWifi<'static>>, Box<dyn Error>> {
-
+pub fn connect(modem: Modem<'static>) -> Result<BlockingWifi<EspWifi<'static>>, Box<dyn Error>> {
     let sysloop = EspSystemEventLoop::take()?;
     let nvs = EspDefaultNvsPartition::take()?;
 
-    let wifi = EspWifi::new(
-        modem,
-        sysloop.clone(),
-        Some(nvs),
-    )?;
+    let wifi = EspWifi::new(modem, sysloop.clone(), Some(nvs))?;
 
     let mut wifi = BlockingWifi::wrap(wifi, sysloop)?;
 
-    let configuration = Configuration::Client(
-        ClientConfiguration {
-            ssid: SSID.try_into().expect("Invalid SSID"),
-            auth_method: AuthMethod::None,
-            ..Default::default()
-        },
-    );
+    let configuration = Configuration::Client(ClientConfiguration {
+        ssid: SSID.try_into().expect("Invalid SSID"),
+        auth_method: AuthMethod::None,
+        ..Default::default()
+    });
 
     wifi.set_configuration(&configuration)?;
 

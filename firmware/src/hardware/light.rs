@@ -13,10 +13,7 @@ pub struct Light<'a> {
 }
 
 impl<'a> Light<'a> {
-    pub fn new(
-        mut pin: PinDriver<'a, Output>,
-        blink_interval: Duration,
-    ) -> Result<Self, EspError> {
+    pub fn new(mut pin: PinDriver<'a, Output>, blink_interval: Duration) -> Result<Self, EspError> {
         pin.set_low()?;
 
         Ok(Self {
@@ -29,10 +26,7 @@ impl<'a> Light<'a> {
         })
     }
 
-    pub fn blink(
-        &mut self,
-        duration: Duration,
-    ) -> Result<(), EspError> {
+    pub fn blink(&mut self, duration: Duration) -> Result<(), EspError> {
         let now = Instant::now();
 
         self.pin.set_high()?;

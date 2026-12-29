@@ -1,4 +1,5 @@
 mod hardware;
+mod network;
 
 use std::{thread, time::Duration};
 
@@ -7,6 +8,8 @@ use esp_idf_svc::hal::peripherals::Peripherals;
 
 use hardware::button::Button;
 use hardware::light::Light;
+
+use network::wifi;
 
 const BLINK_DURATION: Duration = Duration::from_secs(5);
 const BLINK_INTERVAL: Duration = Duration::from_millis(250);
@@ -19,15 +22,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let peripherals = Peripherals::take()?;
 
-    let button_pin = PinDriver::input(
-        peripherals.pins.gpio3,
-        Pull::Up,
-    )?;
+    let button_pin = PinDriver::input(peripherals.pins.gpio3, Pull::Up)?;
 
     let led_pin = PinDriver::output(peripherals.pins.gpio4)?;
 
     let mut button = Button::new(button_pin);
     let mut light = Light::new(led_pin, BLINK_INTERVAL)?;
+
+    let _wifi = wifi::connect(peripherals.modem)?;
 
     println!("Dota Messenger started!");
 
