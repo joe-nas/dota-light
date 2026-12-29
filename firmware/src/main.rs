@@ -1,10 +1,45 @@
-fn main() {
-    // It is necessary to call this function once. Otherwise, some patches to the runtime
-    // implemented by esp-idf-sys might not link properly. See https://github.com/esp-rs/esp-idf-template/issues/71
+mod hardware;
+
+use std::{thread, time::Duration};
+
+use esp_idf_svc::hal::gpio::{PinDriver, Pull};
+use esp_idf_svc::hal::peripherals::Peripherals;
+
+use hardware::button::Button;
+use hardware::light::Light;
+
+const BLINK_DURATION: Duration = Duration::from_secs(5);
+const BLINK_INTERVAL: Duration = Duration::from_millis(250);
+const POLLING_INTERVAL: Duration = Duration::from_millis(20);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     esp_idf_svc::sys::link_patches();
 
-    // Bind the log crate to the ESP Logging facilities
     esp_idf_svc::log::EspLogger::initialize_default();
 
-    log::info!("Hello, world!");
+    let peripherals = Peripherals::take()?;
+
+    let button_pin = PinDriver::input(
+        peripherals.pins.gpio3,
+        Pull::Up,
+    )?;
+
+    let led_pin = PinDriver::output(peripherals.pins.gpio4)?;
+
+    let mut button = Button::new(button_pin);
+    let mut light = Light::new(led_pin, BLINK_INTERVAL)?;
+
+    println!("Dota Messenger started!");
+
+    loop {
+        if button.just_pressed() {
+            println!("Button pressed!");
+
+            light.blink(BLINK_DURATION)?;
+        }
+
+        light.update()?;
+
+        thread::sleep(POLLING_INTERVAL);
+    }
 }

@@ -1,34 +1,50 @@
 {
-    "version": 1,
-    "editor": "wokwi",
-    "author": "joe-nas <jonas@falcken.de>",
-    "parts": [
-        {
-            "type": "board-esp32-c3-devkitm-1",
-            "id": "esp",
-            "top": 0.59,
-            "left": 0.67,
-            "attrs": {
-                "flashSize": "16"
-            }
-        }
-    ],
-    "connections": [
-        [
-            "esp:TX",
-            "$serialMonitor:RX",
-            "",
-            []
-        ],
-        [
-            "esp:RX",
-            "$serialMonitor:TX",
-            "",
-            []
-        ]
-    ],
-    "serialMonitor": {
-        "display": "terminal",
-        "convertEol": true
+  "version": 1,
+  "author": "Jonas",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-c3-devkitm-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "button",
+      "top": 50,
+      "left": 200,
+      "attrs": {
+        "color": "green",
+        "key": "Q",
+        "bounce": "0"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": -30,
+      "left": 250,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "resistor",
+      "top": 10,
+      "left": 140,
+      "attrs": {
+        "value": "330"
+      }
     }
+  ],
+  "connections": [
+    ["esp:3", "button:1.l", "green", []],
+    ["esp:GND.1", "button:2.l", "black", []],
+    ["esp:4", "resistor:1", "red", []],
+    ["resistor:2", "led:A", "red", []],
+    ["led:C", "esp:GND.1", "black", []]
+  ]
 }
