@@ -1,7 +1,9 @@
 mod hardware;
 mod network;
 
-use std::{thread, time::Duration};
+use std::{sync::mpsc, thread, time::Duration};
+
+use embassy_time as _;
 
 use esp_idf_svc::hal::gpio::{PinDriver, Pull};
 use esp_idf_svc::hal::peripherals::Peripherals;
@@ -9,6 +11,7 @@ use esp_idf_svc::hal::peripherals::Peripherals;
 use hardware::button::Button;
 use hardware::light::Light;
 
+use network::mqtt::{Mqtt, MqttEvent};
 use network::wifi;
 
 const BLINK_DURATION: Duration = Duration::from_secs(5);
@@ -31,13 +34,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _wifi = wifi::connect(peripherals.modem)?;
 
+    let (tx, rx) = mpsc::channel::<MqttEvent>();
+
+    let mut mqtt = Mqtt::new(tx)?;
+
+    let mut mqtt_connected = false;
+
     println!("Dota Messenger started!");
 
     loop {
-        if button.just_pressed() {
-            println!("Button pressed!");
+        while let Ok(event) = rx.try_recv() {
+            match event {
+                MqttEvent::Connected => {
+                    println!("MQTT connected!");
 
-            light.blink(BLINK_DURATION)?;
+                    mqtt.subscribe()?;
+                    mqtt_connected = true;
+                }
+
+                MqttEvent::Disconnected => {
+                    println!("MQTT disconnected!");
+
+                    mqtt_connected = false;
+                }
+
+                MqttEvent::AlertReceived => {
+                    println!("Alert received!");
+
+                    light.blink(BLINK_DURATION)?;
+                }
+            }
+        }
+
+        if button.just_pressed() {
+            if mqtt_connected {
+                println!("Publishing alert!");
+
+                mqtt.publish_alert()?;
+            } else {
+                println!("MQTT unavailable");
+            }
         }
 
         light.update()?;
