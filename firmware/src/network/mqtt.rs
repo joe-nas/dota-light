@@ -5,10 +5,7 @@ use esp_idf_svc::{
     sys::EspError,
 };
 
-const BROKER_URL: &str = "mqtt://host.wokwi.internal:1883";
-const CLIENT_ID: &str = "jonas";
-const PUBLISH_TOPIC: &str = "dota/alert/jonas";
-const SUBSCRIBE_TOPIC: &str = "dota/alert/+";
+use crate::config::MqttConfig;
 
 #[derive(Debug)]
 pub enum MqttEvent {
@@ -19,17 +16,30 @@ pub enum MqttEvent {
 
 pub struct Mqtt {
     client: EspMqttClient<'static>,
+    publish_topic: String,
+    subscribe_topic: String,
 }
 
 impl Mqtt {
-    pub fn new(sender: Sender<MqttEvent>) -> Result<Self, EspError> {
-        let config = MqttClientConfiguration {
-            client_id: Some(CLIENT_ID),
+    pub fn new(
+        sender: Sender<MqttEvent>,
+        config: &MqttConfig,
+        player_id: &str,
+    ) -> Result<Self, EspError> {
+        let publish_topic = config.publish_topic(player_id);
+        let subscribe_topic = config.subscribe_topic();
+
+        let own_topic = publish_topic.clone();
+
+        let client_config = MqttClientConfiguration {
+            client_id: Some(player_id),
             ..Default::default()
         };
 
         let client =
-            EspMqttClient::new_cb(BROKER_URL, &config, move |event| match event.payload() {
+            EspMqttClient::new_cb(&config.broker_url, &client_config, move |event| match event
+                .payload()
+            {
                 EventPayload::Connected(_) => {
                     let _ = sender.send(MqttEvent::Connected);
                 }
@@ -45,7 +55,7 @@ impl Mqtt {
                 } => {
                     println!("Received message on {}", topic);
 
-                    if topic != PUBLISH_TOPIC && data == b"READY_CHECK" {
+                    if topic != own_topic.as_str() && data == b"READY_CHECK" {
                         let _ = sender.send(MqttEvent::AlertReceived);
                     }
                 }
@@ -57,18 +67,23 @@ impl Mqtt {
                 _ => {}
             })?;
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            publish_topic,
+            subscribe_topic,
+        })
     }
 
     pub fn subscribe(&mut self) -> Result<(), EspError> {
-        self.client.subscribe(SUBSCRIBE_TOPIC, QoS::AtLeastOnce)?;
+        self.client
+            .subscribe(&self.subscribe_topic, QoS::AtLeastOnce)?;
 
         Ok(())
     }
 
     pub fn publish_alert(&mut self) -> Result<(), EspError> {
         self.client
-            .enqueue(PUBLISH_TOPIC, QoS::AtLeastOnce, false, b"READY_CHECK")?;
+            .enqueue(&self.publish_topic, QoS::AtLeastOnce, false, b"READY_CHECK")?;
 
         Ok(())
     }

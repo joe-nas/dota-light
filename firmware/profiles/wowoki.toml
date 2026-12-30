@@ -1,0 +1,6 @@
+[env]
+PLAYER_ID = "jonas-sim"
+WIFI_SSID = "Wokwi-GUEST"
+WIFI_PASSWORD = ""
+MQTT_BROKER_URL = "mqtt://host.wokwi.internal:1883"
+MQTT_TOPIC_PREFIX = "dota"

@@ -1,47 +1,82 @@
+mod config;
 mod hardware;
 mod network;
 
-use std::{sync::mpsc, thread, time::Duration};
+use std::{sync::mpsc, thread};
 
 use embassy_time as _;
 
-use esp_idf_svc::hal::gpio::{PinDriver, Pull};
-use esp_idf_svc::hal::peripherals::Peripherals;
+use esp_idf_svc::hal::{
+    gpio::{PinDriver, Pull},
+    i2c::{I2cConfig, I2cDriver},
+    peripherals::Peripherals,
+    units::Hertz,
+};
+
+use config::AppConfig;
 
 use hardware::button::Button;
+use hardware::display::Display;
 use hardware::light::Light;
 
 use network::mqtt::{Mqtt, MqttEvent};
 use network::wifi;
 
-const BLINK_DURATION: Duration = Duration::from_secs(5);
-const BLINK_INTERVAL: Duration = Duration::from_millis(250);
-const POLLING_INTERVAL: Duration = Duration::from_millis(20);
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     esp_idf_svc::sys::link_patches();
-
     esp_idf_svc::log::EspLogger::initialize_default();
 
+    // Configuration
+    let config = AppConfig::load();
+
+    println!("Configuration: {:#?}", config);
+
+    // Hardware initialization
     let peripherals = Peripherals::take()?;
 
-    let button_pin = PinDriver::input(peripherals.pins.gpio3, Pull::Up)?;
+    // OLED display
+    let i2c_config = I2cConfig::new().baudrate(Hertz(100_000));
 
-    let led_pin = PinDriver::output(peripherals.pins.gpio4)?;
+    let i2c = I2cDriver::new(
+        peripherals.i2c0,
+        peripherals.pins.gpio5,
+        peripherals.pins.gpio6,
+        &i2c_config,
+    )?;
+
+    let mut display = Display::new(i2c)?;
+
+    display.show("DOTA", "Messenger")?;
+
+    // Button
+    let button_pin = PinDriver::input(peripherals.pins.gpio9, Pull::Up)?;
 
     let mut button = Button::new(button_pin);
-    let mut light = Light::new(led_pin, BLINK_INTERVAL)?;
 
-    let _wifi = wifi::connect(peripherals.modem)?;
+    // Light
+    let led_pin = PinDriver::output(peripherals.pins.gpio4)?;
 
+    let mut light = Light::new(led_pin, config.light.blink_interval)?;
+
+    // WiFi initialization
+    display.show("WiFi", "Connecting")?;
+
+    let _wifi = wifi::connect(peripherals.modem, &config.wifi)?;
+
+    display.show("WiFi", "Connected")?;
+
+    // MQTT initialization
     let (tx, rx) = mpsc::channel::<MqttEvent>();
 
-    let mut mqtt = Mqtt::new(tx)?;
+    let mut mqtt = Mqtt::new(tx, &config.mqtt, &config.device.player_id)?;
 
     let mut mqtt_connected = false;
 
+    display.show("MQTT", "Connecting")?;
+
     println!("Dota Messenger started!");
 
+    // Application loop
     loop {
         while let Ok(event) = rx.try_recv() {
             match event {
@@ -50,18 +85,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     mqtt.subscribe()?;
                     mqtt_connected = true;
+
+                    display.show("DOTA", "Online")?;
                 }
 
                 MqttEvent::Disconnected => {
                     println!("MQTT disconnected!");
 
                     mqtt_connected = false;
+
+                    display.show("MQTT", "Offline")?;
                 }
 
                 MqttEvent::AlertReceived => {
                     println!("Alert received!");
 
-                    light.blink(BLINK_DURATION)?;
+                    display.show("DOTA", "Ready?")?;
+
+                    light.blink(config.light.blink_duration)?;
                 }
             }
         }
@@ -71,13 +112,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Publishing alert!");
 
                 mqtt.publish_alert()?;
+
+                display.show("DOTA", "Alert sent")?;
             } else {
                 println!("MQTT unavailable");
+
+                display.show("MQTT", "Offline")?;
             }
         }
 
         light.update()?;
 
-        thread::sleep(POLLING_INTERVAL);
+        thread::sleep(config.polling_interval);
     }
 }
